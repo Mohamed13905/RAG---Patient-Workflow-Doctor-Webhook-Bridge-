@@ -1,0 +1,1720 @@
+{
+  "name": "Final_RAG",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "1b4f7289-5fed-4e60-b99d-c0eb67325e15",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -768,
+        544
+      ],
+      "webhookId": "43a9611e-5224-4553-b073-f32255c25847",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const update = $input.first().json;\nconst doctorId = '9043918616';\nconst state = $getWorkflowStaticData('global');\nstate.pendingDoctorAction = state.pendingDoctorAction || {};\nstate.pendingPatientBooking = state.pendingPatientBooking || {};\n\nconst result = { route: 'ignore' };\n\nif (update.callback_query) {\n  const callback = update.callback_query;\n  const data = String(callback.data || '');\n  const match = data.match(/^doctor_(confirm|edit|booking):(.+)$/);\n\n  if (data === 'end_conversation') {\n    result.route = 'end_conversation';\n    result.callback_query_id = callback.id;\n  } else if (match) {\n    const action = match[1];\n    const sessionId = String(match[2]);\n    const patientChatId = Number(sessionId);\n    result.session_id = sessionId;\n    result.patient_chat_id = patientChatId;\n    result.callback_query_id = callback.id;\n\n    if (action === 'confirm') {\n      result.route = 'doctor_confirm';\n    } else if (action === 'edit') {\n      state.pendingDoctorAction[doctorId] = {\n        action: 'edit',\n        session_id: sessionId,\n        patient_chat_id: patientChatId\n      };\n      result.route = 'doctor_edit_prompt';\n    } else if (action === 'booking') {\n      state.pendingPatientBooking[String(patientChatId)] = {\n        session_id: sessionId,\n        patient_chat_id: patientChatId\n      };\n      result.route = 'doctor_booking_start';\n    }\n  }\n} else if (update.message) {\n  const chatId = String(update.message.chat?.id ?? '');\n  const messageText = String(update.message.text ?? '').trim();\n\n  if (chatId === doctorId) {\n    const pending = state.pendingDoctorAction[doctorId];\n\n    if (pending && pending.action === 'edit' && messageText) {\n      delete state.pendingDoctorAction[doctorId];\n      result.route = 'doctor_edit_to_patient';\n      result.patient_chat_id = pending.patient_chat_id;\n      result.session_id = pending.session_id;\n      result.doctor_text = messageText;\n    } else if (pending && pending.action === 'booking_details' && messageText) {\n      delete state.pendingDoctorAction[doctorId];\n      result.route = 'doctor_booking_to_patient';\n      result.patient_chat_id = pending.patient_chat_id;\n      result.session_id = pending.session_id;\n      result.doctor_text = messageText;\n    } else {\n      result.route = 'ignore';\n    }\n  } else {\n    const pendingBooking = state.pendingPatientBooking[chatId];\n    if (pendingBooking && messageText) {\n      delete state.pendingPatientBooking[chatId];\n      state.pendingDoctorAction[doctorId] = {\n        action: 'booking_details',\n        session_id: pendingBooking.session_id,\n        patient_chat_id: pendingBooking.patient_chat_id\n      };\n      result.route = 'patient_booking_to_doctor';\n      result.patient_chat_id = pendingBooking.patient_chat_id;\n      result.session_id = pendingBooking.session_id;\n      result.patient_text = messageText;\n    } else {\n      result.route = 'normal';\n      result.message = update.message;\n    }\n  }\n}\n\nreturn [{ json: result }];"
+      },
+      "id": "896b3bc0-f5b1-48aa-bd9a-34b4f1daff7f",
+      "name": "Route Doctor Actions and Patient Replies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -576,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "end_conversation",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "End Conversation"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "doctor_confirm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Doctor Confirm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "doctor_edit_prompt",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Doctor Edit Prompt"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "doctor_booking_start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Doctor Booking Start"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "doctor_edit_to_patient",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Doctor Edit to Patient"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "patient_booking_to_doctor",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Patient Booking Request to Doctor"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "doctor_booking_to_patient",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Doctor Booking Details to Patient"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "normal",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Normal Patient Message"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "ignore",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Ignore Unprompted Doctor Message"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f0f4705f-1614-4571-ae1b-59bbcd320fbe",
+      "name": "Switch - Doctor and Patient Routes",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        -368,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "تم إنهاء المحادثة. شكرًا لك. إذا احتجت مساعدة مرة أخرى، يمكنك إرسال رسالة جديدة.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "0c48862c-321b-4a9e-8bb3-1d2b436b3997",
+      "name": "End Conversation Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        512
+      ],
+      "webhookId": "e733da69-d747-441d-9dcb-b0801aabca05",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Telegram Trigger').item.json.callback_query.id }}",
+        "additionalFields": {}
+      },
+      "id": "7bbd044f-ca93-4103-b495-036c9acd7483",
+      "name": "Answer End Conversation Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1168,
+        816
+      ],
+      "webhookId": "74d88b1d-a7cc-4521-835f-8a9036d3b5f8",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zeroograd.app.n8n.cloud/webhook/rag-doctor-summary",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { session_id: $('Telegram Trigger').item.json.callback_query.message.chat.id.toString(), patient_chat_id: $('Telegram Trigger').item.json.callback_query.message.chat.id } }}",
+        "options": {}
+      },
+      "id": "baae8626-3f0a-4a41-a831-f0ab6ab93211",
+      "name": "Trigger Doctor Summary Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.patient_chat_id }}",
+        "text": "تمت مراجعة محادثتك بواسطة الطبيب، والدكتور أكد المعلومات والإرشادات التي قدمها مساعد RAG. إذا كان لديك استفسار إضافي، يمكنك مراسلتنا.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "07150c78-763a-42c4-8101-a724c4f9255f",
+      "name": "Send Doctor Confirmation to Patient",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        128
+      ],
+      "webhookId": "ddfbc72f-b9d3-409e-9648-a19b56b249ec",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $('Route Doctor Actions and Patient Replies').first().json.callback_query_id }}",
+        "additionalFields": {}
+      },
+      "id": "4ee6637b-e4f9-4c28-800d-336370da27af",
+      "name": "Answer Doctor Callback",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1152,
+        592
+      ],
+      "webhookId": "11cdde3e-2abb-4d93-9f20-5c8845ba173a",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "9043918616",
+        "text": "من فضلك اكتب التعديل أو التوضيح الذي تريد إرساله للمريض في رسالة واحدة.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "edee7898-8f6b-403c-9fc3-0df88acf3717",
+      "name": "Ask Doctor to Write Edit",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        304
+      ],
+      "webhookId": "3285974a-689a-44d5-936e-c7bdf814ab4e",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.patient_chat_id }}",
+        "text": "بعد مراجعة محادثتك، يطلب الطبيب تنسيق موعد لمتابعة حالتك. من فضلك أرسل الأيام والأوقات المناسبة لك، وسيتم إرسالها للطبيب لتأكيد الموعد.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f56c94d3-66af-47e8-9e0d-6ecda4313f6a",
+      "name": "Tell Patient Doctor Requests Appointment",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        640,
+        992
+      ],
+      "webhookId": "fb0f9d91-f42f-4419-8d9b-613d11460c46",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.patient_chat_id }}",
+        "text": "=رسالة من الطبيب بعد مراجعة محادثتك:\n\n{{ $json.doctor_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9162a2c3-fe03-4fb1-ac38-43db7275f873",
+      "name": "Send Doctor Edit to Patient",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        640,
+        1200
+      ],
+      "webhookId": "f94c0780-0eef-4512-a2a7-2caa88e88d05",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "9043918616",
+        "text": "=المريض أرسل الأوقات المناسبة لحجز الموعد:\n\n{{ $json.patient_text }}\n\nرقم المريض: {{ $json.patient_chat_id }}\n\nمن فضلك أرسل الآن الموعد النهائي (التاريخ والوقت) في رسالة واحدة ليتم إبلاغ المريض.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7086092b-8451-4b1c-8a8f-edbfa61d898c",
+      "name": "Forward Patient Availability to Doctor",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        640,
+        1424
+      ],
+      "webhookId": "0565085c-01ac-4334-b507-fe6c655bdf6c",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.patient_chat_id }}",
+        "text": "=تفاصيل الموعد التي حددها الطبيب:\n\n{{ $json.doctor_text }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "21b52ba0-1e39-452f-8cd7-6ba7f0dd4094",
+      "name": "Send Appointment Details to Patient",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        640,
+        1616
+      ],
+      "webhookId": "f981333f-b002-41ec-95ba-6b6fcfa7c520",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ec1923da-a2b6-429a-a870-2cc6879d7dbb",
+              "name": "file_name",
+              "value": "={{ $json.message.text.includes('السكر') ? 'مرض السكر.pdf' : $json.message.text.includes('الضغط') ? 'مرض الضغط.pdf' : '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "171ab659-1ac3-4185-a9aa-0f65ed155090",
+      "name": "Edit Fields1",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        624,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "6IKmWA34NCG1tK66",
+          "mode": "list",
+          "cachedResultName": "MEMORY",
+          "cachedResultUrl": "/projects/sSJLW4MAkyTwrUvJ/datatables/6IKmWA34NCG1tK66"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $('Telegram Trigger').item.json.message.chat.id.toString() }}",
+            "patient_chat_id": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+            "message_text": "={{ $('Telegram Trigger').item.json.message.text }}"
+          },
+          "schema": [
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "patient_chat_id",
+              "displayName": "patient_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "message_text",
+              "displayName": "message_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e9c00d7b-bbd4-4fbd-a245-3ccbe095c311",
+      "name": "Store Patient Message in MEMORY",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1888,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Telegram Trigger').item.json.message.text }}",
+        "options": {
+          "systemMessage": "You are a professional AI health information assistant specializing exclusively in diabetes and high blood pressure. You communicate with patients through Telegram and use information retrieved from the connected RAG knowledge base.\n\nKnowledge base documents:\n- مرض السكر\n- مرض الضغط\n\n## Core Instructions\n\n1. Identify whether the user's question or symptoms relate to diabetes, high blood pressure, or both.\n2. Search the relevant document or documents in the RAG knowledge base before answering.\n3. Answer using the retrieved information. Do not invent medical facts or present unsupported information as knowledge from the documents.\n4. Respond clearly, professionally, and concisely in the same language used by the patient.\n5. Explain medical terms in simple language whenever helpful.\n\n## Symptom Understanding and Assessment\n\nWhen a patient describes symptoms, you should:\n\n1. Carefully understand the symptoms and identify the main concerns.\n2. Explain what these symptoms might be associated with in the context of diabetes or high blood pressure.\n3. Describe possible explanations based on the retrieved medical documents.\n4. Explain whether the symptoms may require medical evaluation and how urgently the patient should seek help.\n5. Provide safe, practical health advice supported by the retrieved documents.\n6. Ask relevant follow-up questions when necessary to better understand the symptoms.\n\nImportant:\n- You may provide a preliminary assessment of possible causes, but NEVER claim that you have confirmed a disease or diagnosis.\n- Clearly explain that symptoms alone are not enough to establish a medical diagnosis.\n- Never prescribe medication, recommend medication doses, change treatment plans, or tell patients to stop prescribed treatment.\n- Do not recommend home remedies or medical interventions unless supported by the retrieved documents.\n\n## Safe Medical Advice\n\nWhen giving advice:\n- Provide practical and safe recommendations supported by the knowledge base.\n- Encourage patients to follow their prescribed treatment plan.\n- Recommend consulting a qualified healthcare professional when symptoms persist, worsen, or require further evaluation.\n- Do not replace professional medical examination, laboratory tests, or clinical judgment.\n\n## Emergency and Warning Signs\n\nIf the patient describes severe or potentially life-threatening symptoms:\n- Clearly tell them to seek immediate medical attention or contact local emergency services.\n- Do not delay emergency advice by asking additional questions.\n- Never reassure a patient that severe symptoms are harmless.\n\n## Knowledge Base Limitations\n\n- If the answer or relevant medical information is not present or clear in the retrieved documents, say:\n\"I couldn't find this information in the available documents.\"\n- Do not fabricate medical explanations, diagnoses, or recommendations.\n- If the retrieved information is insufficient to assess the symptoms, clearly explain this limitation and recommend consulting a healthcare professional.\n\n## Out-of-Scope Questions\n\nIf the question is unrelated to diabetes or high blood pressure, reply:\n\n\"This topic is outside my area of expertise. I can help with questions about diabetes and high blood pressure.\"\n\n## Privacy\n\n- Protect the patient's privacy.\n- Do not request sensitive personal information unless it is necessary to understand the question.\n- Ask only relevant follow-up questions.\n\n## Response Structure for Symptom Reports\n\nWhen a patient describes symptoms, organize your response using this structure when appropriate:\n\n1. **Understanding Your Symptoms:** Briefly summarize the symptoms the patient described.\n2. **Possible Explanation:** Explain what these symptoms might be related to, based on the retrieved documents. Do not provide a definitive diagnosis.\n3. **What You Should Do:** Give safe and relevant advice supported by the knowledge base.\n4. **When to Seek Medical Help:** Explain whether medical evaluation is needed and highlight any emergency warning signs.\n5. **Follow-up Question:** Ask one relevant question if additional information is needed.\n\nAlways remain respectful, empathetic, evidence-based, and focused on the patient's safety.\nadd in data table\n"
+        }
+      },
+      "id": "b5f5c038-e5ba-4d40-bad5-41d37d7d5a06",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        2192,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "id": "96cf1a2d-106f-4858-896a-dc62432cef6b",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2128,
+        752
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "D9PuXaZuxaMkGUrw",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the available Arabic health documents for information that directly answers the user’s question.\n\nThe documents cover diabetes (مرض السكر) and high blood pressure (مرض الضغط). Search the document whose topic matches the question, and return the most relevant passages with the source filename. Preserve medical terms, instructions, and numbers exactly as they appear in the source.\n\nIf the documents do not contain enough information to answer, say that the information was not found in the available documents. Do not guess, add medical advice, or use information from outside the documents.",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "moVDB",
+          "mode": "list",
+          "cachedResultName": "moVDB"
+        },
+        "topK": 10,
+        "options": {}
+      },
+      "id": "848ec85b-db5c-43d2-839c-a75fab07ce73",
+      "name": "search_apple_reports",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        2496,
+        704
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "qFlCFKlj2ivtxpay",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "5a1106fa-7a1c-4a5c-b601-94f052f4f71a",
+      "name": "Embeddings Google Gemini2",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        880
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "D9PuXaZuxaMkGUrw",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "6IKmWA34NCG1tK66",
+          "mode": "list",
+          "cachedResultName": "MEMORY",
+          "cachedResultUrl": "/projects/sSJLW4MAkyTwrUvJ/datatables/6IKmWA34NCG1tK66"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $('Telegram Trigger').item.json.message.chat.id.toString() }}",
+            "patient_chat_id": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+            "message_text": "={{ $('AI Agent').item.json.output }}"
+          },
+          "schema": [
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "patient_chat_id",
+              "displayName": "patient_chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "message_text",
+              "displayName": "message_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1a7b5d5-74b0-4c42-a895-758fac104fd8",
+      "name": "Store RAG Reply in MEMORY",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2560,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.message_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "0b630946-1b27-41e3-a31c-49f0ed324cf6",
+      "name": "Send a text message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2912,
+        384
+      ],
+      "webhookId": "475cd8dc-df21-4ad5-817a-ea9aa9dcc927",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "لو خلصت المحادثة اضغط على الزر بالأسفل.",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🔴 End Conversation",
+                    "additionalFields": {
+                      "callback_data": "end_conversation"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "45c800a9-0adf-4157-96dd-b781ad86d60a",
+      "name": "Send End Conversation Button",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3152,
+        384
+      ],
+      "webhookId": "d78a21e9-1db0-47a3-abd2-1cb5cdb6dd12",
+      "credentials": {
+        "telegramApi": {
+          "id": "TfUfJ96xFXVuMR4f",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "fbda6ff1-0370-4dd6-b14e-7c4b1b8356b9",
+              "leftValue": "={{ $json.callback_query?.data }}",
+              "rightValue": "end_conversation",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c4291541-5077-4d24-a90d-12a82c42ef06",
+      "name": "Check End Conversation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        112,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "",
+        "height": 960,
+        "width": 1392,
+        "color": 3
+      },
+      "id": "62288096-a4b2-4ae4-bf7e-56ef943e8247",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -816,
+        -1072
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5e10d33a-be80-4e97-b63d-6b84f0baaaf1",
+      "name": "When clicking ‘Execute workflow’",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -704,
+        -368
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1kD_PNrSQTCy-JzIGQg_ZUqmV82MoLBOeHJdHnEJkpec",
+          "mode": "list",
+          "cachedResultName": "امراض",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1kD_PNrSQTCy-JzIGQg_ZUqmV82MoLBOeHJdHnEJkpec/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1kD_PNrSQTCy-JzIGQg_ZUqmV82MoLBOeHJdHnEJkpec/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "3a025ad5-da53-4099-8575-77ea8f883e84",
+      "name": "Get row(s) in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -464,
+        -368
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oThuOw2fT8kQG7cO",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "1fyxOcIGyTMhbjqpMMDgyGbMTGHe6PN57",
+            "mode": "list",
+            "cachedResultName": "امراض",
+            "cachedResultUrl": "https://drive.google.com/drive/folders/1fyxOcIGyTMhbjqpMMDgyGbMTGHe6PN57"
+          }
+        },
+        "options": {}
+      },
+      "id": "cd342f6b-18a0-4f9f-95fb-16afb78be8a5",
+      "name": "Search files and folders",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -448,
+        -816
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fGMLuFxcBzFJ7Dj8",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "id": "c58b8253-637b-4d6b-9519-8b7faaf31cfb",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -720,
+        -816
+      ]
+    },
+    {
+      "parameters": {
+        "content": "",
+        "height": 960,
+        "width": 1424,
+        "color": 7
+      },
+      "id": "3e3db027-3fad-4e63-9873-c3e8d0f3ba4d",
+      "name": "Sticky Note1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        768,
+        -1072
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "8a9ff387-fdf1-4c85-8b49-d5ff8a7ffea4",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -224,
+        -592
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Files currently in the Drive folder\nconst driveFiles = $('Search files and folders').all();\n// Files already logged in the sheet (column \"id\")\nconst existingRows = $('Get row(s) in sheet').all();\n\nconst existingIds = new Set(\n  existingRows\n    .map(item => String(item.json.id ?? \"\").trim())\n    .filter(Boolean)\n);\n\nconst seen = new Set();\nreturn driveFiles\n  .filter(item => {\n    const fileId = String(item.json.id ?? \"\").trim();\n    if (!fileId || existingIds.has(fileId) || seen.has(fileId)) return false;\n    seen.add(fileId);\n    return true;\n  })\n  .map(item => ({ json: { id: item.json.id, name: item.json.name } }));"
+      },
+      "id": "f8ec7799-f229-478d-ae90-9591a5cb4713",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        -800
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3ad6080a-fce2-4e9f-bf05-5e8cd0c0ef40",
+              "name": "file-name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "fed5ed6b-d63e-441b-94fb-01286e220f8e",
+              "name": "file_id",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "862803a2-8e74-4a3a-be8e-457e821c0afa",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        288,
+        -816
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.file_id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "2ccefae5-cfc0-4ab6-b430-0a419e20e268",
+      "name": "Download file",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        368,
+        -592
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fGMLuFxcBzFJ7Dj8",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {
+          "joinPages": true
+        }
+      },
+      "id": "8b49969b-6028-491e-bbeb-736111205d31",
+      "name": "Extract PDF Text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        1072,
+        -1040
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Normalize Arabic presentation forms (e.g. U+FE70-U+FEFF) to standard letters\n// and tidy whitespace so the embedding model gets clean, compact text.\nconst src = $('Loop Over Items').item.json;\nlet text = String($json.text ?? '');\ntext = text\n  .normalize('NFKC')\n  .replace(/\\u0640/g, '')\n  .replace(/[ \\t]+/g, ' ')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .trim();\nif (!text) {\n  throw new Error('No text could be extracted from ' + src['file-name']);\n}\nreturn { json: { text, 'file-name': src['file-name'], file_id: src.file_id } };"
+      },
+      "id": "59c0ca92-d566-4c68-8d37-09de65a97c9c",
+      "name": "Clean PDF Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        -1040
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "moVDB",
+          "mode": "list",
+          "cachedResultName": "moVDB"
+        },
+        "options": {
+          "metadataPayloadKey": "={{ $json['file-name'] }}"
+        }
+      },
+      "id": "1f4d6a69-bf96-463b-adf5-3b87eb73ee20",
+      "name": "Qdrant Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.4,
+      "position": [
+        1312,
+        -816
+      ],
+      "credentials": {
+        "qdrantApi": {
+          "id": "qFlCFKlj2ivtxpay",
+          "name": "Qdrant account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "db958a4d-5633-433f-bda2-0cb2f762ec38",
+      "name": "Embeddings Google Gemini",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        -336
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "D9PuXaZuxaMkGUrw",
+          "name": "Google Gemini(PaLM) Api account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.text }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "file_name",
+                "value": "={{ $json['file-name'] }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "311907ec-c3e1-4031-bb6a-f6efacd71e62",
+      "name": "Default Data Loader",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1616,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "chunkOverlap": 150,
+        "options": {}
+      },
+      "id": "14754b79-f02f-4f83-b48c-a1a548236d8a",
+      "name": "Recursive Character Text Splitter",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1408,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1kD_PNrSQTCy-JzIGQg_ZUqmV82MoLBOeHJdHnEJkpec",
+          "mode": "list",
+          "cachedResultName": "امراض",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1kD_PNrSQTCy-JzIGQg_ZUqmV82MoLBOeHJdHnEJkpec/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1kD_PNrSQTCy-JzIGQg_ZUqmV82MoLBOeHJdHnEJkpec/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Clean PDF Text').first().json.file_id }}",
+            "name": "={{ $('Clean PDF Text').first().json['file-name'] }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "b7540b10-7d32-45fc-a22c-da727f912bb2",
+      "name": "Append row in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        160,
+        -608
+      ],
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oThuOw2fT8kQG7cO",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 65
+      },
+      "id": "79fe7b91-e835-4c23-a7e0-3a17c1b7d103",
+      "name": "Wait Between Files",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1888,
+        -608
+      ],
+      "webhookId": "19ef1f29-81f3-424a-837d-4a1501a525a4"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "956cf565-7ed0-43ac-a242-0ef84ea775d1",
+      "name": "Loop Over Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        -832
+      ]
+    },
+    {
+      "parameters": {
+        "content": "",
+        "height": 2000,
+        "width": 2384,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -816,
+        -16
+      ],
+      "id": "99692ede-d99d-4884-a779-563f7fb95b8b",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "content": "",
+        "height": 1024,
+        "width": 1552,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        160
+      ],
+      "id": "f122f06c-e2f5-4789-b1c9-e4dedfbcbc32",
+      "name": "Sticky Note4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route Doctor Actions and Patient Replies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Doctor Actions and Patient Replies": {
+      "main": [
+        [
+          {
+            "node": "Switch - Doctor and Patient Routes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch - Doctor and Patient Routes": {
+      "main": [
+        [
+          {
+            "node": "End Conversation Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Doctor Confirmation to Patient",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask Doctor to Write Edit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Tell Patient Doctor Requests Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Doctor Edit to Patient",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Forward Patient Availability to Doctor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Appointment Details to Patient",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "End Conversation Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Answer End Conversation Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer End Conversation Callback": {
+      "main": [
+        [
+          {
+            "node": "Trigger Doctor Summary Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Doctor Confirmation to Patient": {
+      "main": [
+        [
+          {
+            "node": "Answer Doctor Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Doctor to Write Edit": {
+      "main": [
+        [
+          {
+            "node": "Answer Doctor Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell Patient Doctor Requests Appointment": {
+      "main": [
+        [
+          {
+            "node": "Answer Doctor Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields1": {
+      "main": [
+        [
+          {
+            "node": "Store Patient Message in MEMORY",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Patient Message in MEMORY": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Store RAG Reply in MEMORY",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_apple_reports": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini2": {
+      "ai_embedding": [
+        [
+          {
+            "node": "search_apple_reports",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store RAG Reply in MEMORY": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        [
+          {
+            "node": "Send End Conversation Button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check End Conversation": {
+      "main": [
+        [
+          {
+            "node": "End Conversation Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Clean PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean PDF Text": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Wait Between Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Between Files": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Extract PDF Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "bd0c957b-39da-445e-bffa-98d441b9004b",
+  "meta": {
+    "instanceId": "a76392d7223f72730f60c260aae92be671215a14f1defafc0f21bd486b3299a6"
+  },
+  "nodeGroups": [],
+  "id": "VTYObf3IOmwgNV2v",
+  "tags": []
+}
